@@ -198,6 +198,8 @@ html.locked, html.locked body { overflow: hidden; } /* Hintergrund scrollt nicht
 .row-sub { font-size: 0.8125rem; color: var(--label-2); letter-spacing: 0.005em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row-amount { font-size: 1.0625rem; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .row-chev { color: var(--label-3); width: 8px; flex: none; }
+.row.excluded .row-amount { color: var(--label-2); text-decoration: line-through; }
+.check-row .check { margin-left: auto; flex: none; padding: 0; } /* sonst greift .field-row input (flex: 1) */
 
 .avatar {
   flex: none; width: 36px; height: 36px; border-radius: 18px;

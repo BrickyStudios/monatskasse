@@ -46,7 +46,7 @@
 ## Was sie kann
 
 - **Monat auf einen Blick:** wie viel noch übrig ist, wie viel pro Tag noch drin ist, wofür das Geld weg ist. Öffnet immer im aktuellen Monat.
-- **Ausgabe eintragen:** Betrag, wofür, Kategorie aus der Schnellauswahl, Datum. Antippen zum Bearbeiten, Löschen lässt sich 5 Sekunden lang rückgängig machen.
+- **Ausgabe eintragen:** Betrag, wofür, Kategorie aus der Schnellauswahl, Datum. Antippen zum Bearbeiten, Löschen lässt sich 5 Sekunden lang rückgängig machen. „Nicht mitzählen“ lässt eine Ausgabe in der Liste, zieht sie aber nicht vom Budget ab.
 - **Kassenbon scannen:** Foto machen, „Posten erkennen“ liest die Zeilen mit Preisen. Summe, Kartenzahlung und Steuerzeilen sortiert die App aus. Abhaken, korrigieren, dann einzeln oder als eine Ausgabe übernehmen.
 - **Verlauf:** alle Monate mit Rest oder Überziehung.
 - **Excel-Export:** alle Ausgaben plus eine Tabelle pro Monat mit Budget, Ausgaben und Rest, als `.xlsx`.

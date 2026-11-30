@@ -38,7 +38,7 @@ function haptic(kind = "light") {
 const LS_SET = "monatskasse.settings";
 const LS_EXP = "monatskasse.expenses";
 let settings = { allowanceCents: 22500, name: "", allowanceHist: {} };
-let expenses = []; // {id, cents, text, cat, date "YYYY-MM-DD", receiptId|null, createdAt}
+let expenses = []; // {id, cents, text, cat, date "YYYY-MM-DD", receiptId|null, createdAt, excluded}
 let viewMonth = currentMonth();
 let firstRun = false; // nothing saved yet: the overview asks for the monthly budget instead of assuming 225 €
 let view = "overview";
@@ -64,6 +64,7 @@ function sanitizeExpense(e) {
     date: e.date,
     receiptId: typeof e.receiptId === "string" && e.receiptId ? e.receiptId : null,
     createdAt: Number(e.createdAt) || 0,
+    excluded: e.excluded === true,
   };
 }
 function loadState() {
@@ -137,6 +138,9 @@ function shiftMonth(k, d) { const [y, m] = k.split("-").map(Number); return mont
 function daysInMonth(k) { const [y, m] = k.split("-").map(Number); return new Date(y, m, 0).getDate(); }
 const byNewest = (a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.createdAt - a.createdAt);
 const monthExpenses = (k) => expenses.filter((e) => expMonth(e) === k).sort(byNewest);
+// "Nicht mitzählen": bleibt in der Liste, zieht aber nichts vom Budget ab.
+const counts = (e) => !e.excluded;
+const sumCents = (list) => list.reduce((s, e) => s + (e.excluded ? 0 : e.cents), 0);
 
 /** Budget, das in Monat k galt — Änderungen wirken erst ab ihrem Monat. */
 function allowanceFor(k) {
@@ -341,7 +345,7 @@ function renderOverview(dir = 0) {
   const cur = currentMonth();
   const list = monthExpenses(viewMonth);
   const allowance = allowanceFor(viewMonth);
-  const spent = list.reduce((s, e) => s + e.cents, 0);
+  const spent = sumCents(list);
   const left = allowance - spent;
   const isCur = viewMonth === cur, isPast = viewMonth < cur;
 
@@ -386,7 +390,7 @@ function renderOverview(dir = 0) {
   pace.textContent = paceText;
   pace.classList.toggle("hidden", !paceText);
 
-  renderCategories(list);
+  renderCategories(list.filter(counts));
   renderDays(list, { isCur, isPast, allowance });
 
   if (dir && !reduceMotion.matches) {
@@ -426,7 +430,7 @@ function renderDays(list, { isCur, isPast, allowance }) {
     const d = list[i].date, group = [];
     while (i < list.length && list[i].date === d) group.push(list[i++]);
     const head = el("div", "day-head");
-    head.append(el("span", null, dayLabel(d)), el("span", null, formatEuro(group.reduce((s, e) => s + e.cents, 0))));
+    head.append(el("span", null, dayLabel(d)), el("span", null, formatEuro(sumCents(group))));
     const box = el("div", "group-box"), ul = el("ul", "list");
     for (const e of group) ul.append(expenseRow(e));
     box.append(ul);
@@ -447,7 +451,7 @@ function renderDays(list, { isCur, isPast, allowance }) {
 }
 
 function expenseRow(e) {
-  const li = el("li", "row press");
+  const li = el("li", "row press" + (e.excluded ? " excluded" : ""));
   li.tabIndex = 0;
   li.setAttribute("role", "button");
   let lead;
@@ -462,7 +466,8 @@ function expenseRow(e) {
   }
   const main = el("div", "row-main");
   main.append(el("div", "row-title", e.text || e.cat || "Ausgabe"));
-  if (e.text && e.cat) main.append(el("div", "row-sub", e.cat));
+  const sub = [e.text && e.cat, e.excluded && "Zählt nicht mit"].filter(Boolean).join(" · ");
+  if (sub) main.append(el("div", "row-sub", sub));
   li.append(lead, main, el("div", "row-amount", formatEuro(e.cents)));
   li.addEventListener("click", () => openExpense(e));
   li.addEventListener("keydown", (ev) => { if (ev.key === "Enter") openExpense(e); });
@@ -473,7 +478,7 @@ function expenseRow(e) {
 function renderHistory() {
   const cur = currentMonth();
   const byMonth = new Map([[cur, 0]]);
-  for (const e of expenses) byMonth.set(expMonth(e), (byMonth.get(expMonth(e)) || 0) + e.cents);
+  for (const e of expenses) byMonth.set(expMonth(e), (byMonth.get(expMonth(e)) || 0) + (e.excluded ? 0 : e.cents));
   const keys = [...byMonth.keys()].sort().reverse();
   const ul = $("months");
   ul.replaceChildren();
@@ -496,7 +501,7 @@ function renderHistory() {
     ul.append(li);
   }
   const year = cur.slice(0, 4);
-  const yearSum = expenses.filter((e) => e.date.startsWith(year)).reduce((s, e) => s + e.cents, 0);
+  const yearSum = sumCents(expenses.filter((e) => e.date.startsWith(year)));
   $("year-summary").replaceChildren(document.createTextNode(`${year} bisher: `), el("b", null, formatEuro(yearSum)), document.createTextNode(" ausgegeben"));
   $("history-empty").classList.toggle("hidden", expenses.length > 0);
 }
@@ -558,6 +563,7 @@ function openExpense(exp = null) {
   $("exp-text").value = exp?.text ?? "";
   $("exp-cat").value = exp?.cat ?? "";
   $("exp-date").value = exp?.date ?? todayISO();
+  $("exp-excluded").checked = !!exp?.excluded;
   setDateLabel();
   $("amount-hint").textContent = "";
   $("delete-wrap").classList.toggle("hidden", !exp);
@@ -708,6 +714,7 @@ async function saveExpense() {
     text: $("exp-text").value.trim().slice(0, 80),
     cat: $("exp-cat").value.trim().slice(0, 30),
     date: validDate($("exp-date").value),
+    excluded: $("exp-excluded").checked,
   };
   const old = editing?.receiptId ?? null;
   let receiptId = old;
@@ -961,16 +968,16 @@ async function exportExcel() {
   const sorted = [...expenses].sort((a, b) => byNewest(b, a));
   const rows = sorted.map((e) => ({
     Monat: monthLabel(expMonth(e)), Datum: excelDate(e.date), "Wofür": e.text, Kategorie: e.cat,
-    "Betrag (€)": e.cents / 100, Beleg: e.receiptId ? "ja" : "",
+    "Betrag (€)": e.cents / 100, Beleg: e.receiptId ? "ja" : "", "Zählt nicht": e.excluded ? "ja" : "",
   }));
   const ws = XLSX.utils.json_to_sheet(rows, { cellDates: true, dateNF: "dd.mm.yyyy" });
-  ws["!cols"] = [{ wch: 16 }, { wch: 12 }, { wch: 30 }, { wch: 16 }, { wch: 12 }, { wch: 7 }];
+  ws["!cols"] = [{ wch: 16 }, { wch: 12 }, { wch: 30 }, { wch: 16 }, { wch: 12 }, { wch: 7 }, { wch: 11 }];
   formatColumn(ws, 1, "dd.mm.yyyy");
   formatColumn(ws, 4, EURO_FMT);
 
   const months = [...new Set(sorted.map(expMonth))];
   const summary = months.map((m) => {
-    const spent = expenses.filter((e) => expMonth(e) === m).reduce((s, e) => s + e.cents, 0), budget = allowanceFor(m);
+    const spent = sumCents(expenses.filter((e) => expMonth(e) === m)), budget = allowanceFor(m);
     return { Monat: monthLabel(m), "Budget (€)": budget / 100, "Ausgegeben (€)": spent / 100, "Übrig (€)": (budget - spent) / 100 };
   });
   const ws2 = XLSX.utils.json_to_sheet(summary);
