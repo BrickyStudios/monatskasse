@@ -3,7 +3,7 @@ import { parseReceipt, parseReceiptItems, betterRead, readFits, guessStore } fro
 import { textIsSideways as isSideways } from "./orient.js";
 import { binarize } from "./binarize.js";
 
-const VERSION = "1.4.0";
+const VERSION = "1.5.0";
 const $ = (id) => document.getElementById(id);
 const Cap = window.Capacitor;
 const isNative = !!Cap?.isNativePlatform?.();
@@ -146,6 +146,12 @@ const sumCents = (list) => list.reduce((s, e) => s + (e.excluded ? 0 : e.cents),
 function allowanceFor(k) {
   const keys = Object.keys(settings.allowanceHist).filter((m) => m <= k).sort();
   return keys.length ? settings.allowanceHist[keys.at(-1)] : settings.allowanceCents;
+}
+/** Übertrag in Monat k: Rest (+) oder Überziehung (−) aller Monate davor, ab dem ersten Monat mit einer Ausgabe. */
+function carryInto(k) {
+  let carry = 0;
+  for (let m = monthBounds().min; m < k; m = shiftMonth(m, 1)) carry += allowanceFor(m) - sumCents(expenses.filter((e) => expMonth(e) === m));
+  return carry;
 }
 function setAllowance(cents) {
   const h = settings.allowanceHist;
@@ -346,7 +352,9 @@ function renderOverview(dir = 0) {
   const list = monthExpenses(viewMonth);
   const allowance = allowanceFor(viewMonth);
   const spent = sumCents(list);
-  const left = allowance - spent;
+  const carry = carryInto(viewMonth);
+  const budget = allowance + carry;
+  const left = budget - spent;
   const isCur = viewMonth === cur, isPast = viewMonth < cur;
 
   $("month-name").textContent = monthName(viewMonth);
@@ -365,7 +373,7 @@ function renderOverview(dir = 0) {
   $("balance").classList.toggle("over", left < 0);
   document.querySelector("#view-overview .hero").classList.toggle("hidden", firstRun);
 
-  const share = allowance > 0 ? Math.max(0, Math.min(1, left / allowance)) : 0;
+  const share = budget > 0 ? Math.max(0, Math.min(1, left / budget)) : 0;
   const fill = $("meter-fill");
   fill.style.width = (left < 0 ? 100 : share * 100) + "%";
   fill.classList.toggle("over", left < 0);
@@ -373,7 +381,8 @@ function renderOverview(dir = 0) {
   $("meter").setAttribute("aria-valuenow", String(Math.round(share * 100)));
 
   const spentEl = $("spent");
-  spentEl.replaceChildren(el("b", null, formatEuro(spent)), document.createTextNode(` von ${formatEuro(allowance)} ausgegeben`));
+  const carryText = carry ? ` (${carry > 0 ? "+" : "−"}${formatEuro(Math.abs(carry))} aus ${monthName(shiftMonth(viewMonth, -1))})` : "";
+  spentEl.replaceChildren(el("b", null, formatEuro(spent)), document.createTextNode(` von ${formatEuro(budget)} ausgegeben${carryText}`));
 
   // Tempo-Hinweis: wie viel pro Tag noch drin ist
   const pace = $("pace");
@@ -391,7 +400,7 @@ function renderOverview(dir = 0) {
   pace.classList.toggle("hidden", !paceText);
 
   renderCategories(list.filter(counts));
-  renderDays(list, { isCur, isPast, allowance });
+  renderDays(list, { isCur, isPast, left });
 
   if (dir && !reduceMotion.matches) {
     for (const n of document.querySelectorAll("#view-overview .hero, #cat-section, #days, #empty")) {
@@ -423,7 +432,7 @@ function renderCategories(list) {
   }
 }
 
-function renderDays(list, { isCur, isPast, allowance }) {
+function renderDays(list, { isCur, isPast, left }) {
   const days = $("days");
   days.replaceChildren();
   for (let i = 0; i < list.length;) {
@@ -445,7 +454,7 @@ function renderDays(list, { isCur, isPast, allowance }) {
     $("empty-text").textContent = "Wie viel Geld hast du im Monat? Jede Ausgabe zieht davon ab.";
   } else if (!list.length) {
     $("empty-title").textContent = isCur ? "Noch nichts ausgegeben" : isPast ? "Keine Ausgaben" : "Noch nicht begonnen";
-    $("empty-text").textContent = isCur ? `${formatEuro(allowance)} warten auf dich. Tippe auf +, wenn du etwas ausgibst.`
+    $("empty-text").textContent = isCur ? `${left > 0 ? `${formatEuro(left)} warten auf dich. ` : ""}Tippe auf +, wenn du etwas ausgibst.`
       : isPast ? "In diesem Monat wurde nichts eingetragen" : "Dieser Monat liegt noch in der Zukunft";
   }
 }
@@ -483,7 +492,7 @@ function renderHistory() {
   const ul = $("months");
   ul.replaceChildren();
   for (const k of keys) {
-    const spent = byMonth.get(k), allowance = allowanceFor(k), left = allowance - spent;
+    const spent = byMonth.get(k), budget = allowanceFor(k) + carryInto(k), left = budget - spent;
     const li = el("li", "row press");
     li.style.setProperty("--inset", "16px");
     li.tabIndex = 0;
@@ -491,7 +500,7 @@ function renderHistory() {
     main.append(el("div", "row-title", monthLabel(k) + (k === cur ? " · jetzt" : "")),
       el("div", "row-sub", left >= 0 ? `${formatEuro(left)} übrig` : `${formatEuro(-left)} überzogen`));
     const mm = el("div", "mini-meter"), bar = el("span", left < 0 ? "over" : "");
-    bar.style.width = (left < 0 ? 100 : allowance ? (left / allowance) * 100 : 0) + "%";
+    bar.style.width = (left < 0 ? 100 : budget > 0 ? (left / budget) * 100 : 0) + "%";
     mm.append(bar); main.append(mm);
     li.append(main, el("div", "row-amount", formatEuro(spent)));
     li.insertAdjacentHTML("beforeend", '<svg class="row-chev" viewBox="0 0 10 16" width="9" height="15" aria-hidden="true"><path d="M2 2l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>');
@@ -977,12 +986,12 @@ async function exportExcel() {
 
   const months = [...new Set(sorted.map(expMonth))];
   const summary = months.map((m) => {
-    const spent = sumCents(expenses.filter((e) => expMonth(e) === m)), budget = allowanceFor(m);
-    return { Monat: monthLabel(m), "Budget (€)": budget / 100, "Ausgegeben (€)": spent / 100, "Übrig (€)": (budget - spent) / 100 };
+    const spent = sumCents(expenses.filter((e) => expMonth(e) === m)), budget = allowanceFor(m), carry = carryInto(m);
+    return { Monat: monthLabel(m), "Budget (€)": budget / 100, "Übertrag (€)": carry / 100, "Ausgegeben (€)": spent / 100, "Übrig (€)": (budget + carry - spent) / 100 };
   });
   const ws2 = XLSX.utils.json_to_sheet(summary);
-  ws2["!cols"] = [{ wch: 16 }, { wch: 12 }, { wch: 15 }, { wch: 12 }];
-  for (const c of [1, 2, 3]) formatColumn(ws2, c, EURO_FMT);
+  ws2["!cols"] = [{ wch: 16 }, { wch: 12 }, { wch: 12 }, { wch: 15 }, { wch: 12 }];
+  for (const c of [1, 2, 3, 4]) formatColumn(ws2, c, EURO_FMT);
 
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "Ausgaben");

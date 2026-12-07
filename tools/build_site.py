@@ -151,7 +151,7 @@ HOME_STEPS = [
 slugs.append(page("", "Monatskasse: kostenlose Taschengeld-App ohne Konto", HOME_DESC, f"""
 <p class="kicker">Taschengeld-App für Android und Browser</p>
 <h1>Wie viel ist diesen Monat noch übrig?</h1>
-<p class="lead">Monatskasse fängt jeden Monat bei deinem Budget an und zieht jede Ausgabe ab. Kassenbons fotografierst du, die App liest die Posten heraus. Kein Konto, keine Bankverbindung, keine Werbung.</p>
+<p class="lead">Monatskasse zieht jede Ausgabe von deinem Monatsbudget ab. Was übrig bleibt, kommt in den nächsten Monat mit. Kassenbons fotografierst du, die App liest die Posten heraus. Kein Konto, keine Bankverbindung, keine Werbung.</p>
 {cta("")}
 {gallery("")}
 <h2>So funktioniert es</h2>
@@ -159,7 +159,7 @@ slugs.append(page("", "Monatskasse: kostenlose Taschengeld-App ohne Konto", HOME
 <div class="grid">
 <div class="card"><h3>Kassenbon scannen</h3><p>Foto machen, „Posten erkennen“ tippen. Du hakst ab, was stimmt, und übernimmst die Posten einzeln oder als eine Ausgabe.</p></div>
 <div class="card"><h3>Wofür geht das Geld weg?</h3><p>Ein Balken zeigt die Kategorien des Monats. Der Verlauf zeigt jeden Monat mit Rest oder Überziehung.</p></div>
-<div class="card"><h3>Excel-Export</h3><p>Alle Ausgaben mit Datum, Kategorie und Betrag, dazu eine Tabelle pro Monat mit Budget, Ausgaben und Rest.</p></div>
+<div class="card"><h3>Excel-Export</h3><p>Alle Ausgaben mit Datum, Kategorie und Betrag, dazu eine Tabelle pro Monat mit Budget, Übertrag, Ausgaben und Rest.</p></div>
 <div class="card"><h3>Bleibt auf dem Gerät</h3><p>Ausgaben und Fotos liegen nur im Speicher der App. Die Texterkennung läuft auf dem Handy. Kein Tracking, keine Analyse.</p></div>
 <div class="card"><h3>Budget ändern</h3><p>Ein neues Budget gilt ab dem aktuellen Monat. Frühere Monate rechnen weiter mit ihrem alten Betrag.</p></div>
 <div class="card"><h3>Backup in einer Datei</h3><p>Alle Ausgaben und Belegfotos in einer Datei. Auf einem neuen Handy lädst du sie wieder.</p></div>
@@ -292,7 +292,7 @@ XL_STEPS = [
     "Die Datei teilen, per Mail schicken oder speichern. Sie öffnet sich in Excel, LibreOffice, Numbers und Google Tabellen.",
 ]
 xl_faq, xl_faq_schema = faq([
-    ("Was steht in der Excel-Datei?", "Zwei Tabellen. „Ausgaben“: Monat, Datum, wofür, Kategorie, Betrag und ob ein Belegfoto dabei ist. „Monate“: Budget, Ausgaben und Rest pro Monat."),
+    ("Was steht in der Excel-Datei?", "Zwei Tabellen. „Ausgaben“: Monat, Datum, wofür, Kategorie, Betrag und ob ein Belegfoto dabei ist. „Monate“: Budget, Übertrag, Ausgaben und Rest pro Monat."),
     ("Kann ich die Datei wieder in die App laden?", "Nein, die Excel-Datei ist zum Auswerten. Zum Umziehen auf ein neues Handy gibt es das Backup, das auch die Belegfotos enthält."),
     ("Brauche ich Excel?", "Nein. LibreOffice, Numbers und Google Tabellen öffnen die Datei genauso."),
 ])
