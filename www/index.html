@@ -60,7 +60,7 @@
       </section>
 
       <section class="section">
-        <div class="section-head"><h2>Ausgaben</h2><span id="count-meta" class="meta"></span></div>
+        <div class="section-head"><h2 id="list-title">Ausgaben</h2><span id="count-meta" class="meta"></span></div>
         <div id="days"></div>
         <div id="empty" class="empty hidden">
           <svg class="empty-icon"><use href="#i-pocket"/></svg>
@@ -120,7 +120,7 @@
           <button id="backup-btn" class="row action-row press"><span class="ico"><svg><use href="#i-share"/></svg></span>Backup sichern</button>
           <button id="restore-btn" class="row action-row press"><span class="ico"><svg><use href="#i-download"/></svg></span>Backup laden</button>
         </div>
-        <div class="group-foot">Das Backup enthält alle Ausgaben und Belegfotos. Speichere es z.&nbsp;B. in deiner Cloud, dann ist bei einem neuen Handy nichts verloren.</div>
+        <div class="group-foot">Das Backup enthält alle Einträge und Belegfotos. Speichere es z.&nbsp;B. in deiner Cloud, dann ist bei einem neuen Handy nichts verloren.</div>
       </div>
 
       <div class="section">
@@ -133,7 +133,7 @@
     </section>
   </main>
 
-  <button id="fab" class="fab" aria-label="Neue Ausgabe"><svg><use href="#i-plus"/></svg></button>
+  <button id="fab" class="fab" aria-label="Neuer Eintrag"><svg><use href="#i-plus"/></svg></button>
 
   <nav class="tabbar" role="tablist">
     <button class="tab" role="tab" data-view="overview" aria-selected="true"><svg><use href="#i-wallet"/></svg>Monat</button>
@@ -150,6 +150,10 @@
       <button id="save-expense" class="text-btn strong" disabled>Sichern</button>
     </header>
     <div class="sheet-body">
+      <div class="segmented" role="radiogroup" aria-label="Art des Eintrags">
+        <label><input id="kind-out" type="radio" name="kind" checked /><span>Ausgabe</span></label>
+        <label><input id="kind-in" type="radio" name="kind" /><span>Einnahme</span></label>
+      </div>
       <div id="amount-wrap" class="amount">
         <input id="exp-amount" inputmode="decimal" placeholder="0,00" autocomplete="off" enterkeyhint="next" aria-label="Betrag in Euro" />
         <span class="cur">€</span>
@@ -159,7 +163,7 @@
       <div class="section">
         <div class="group-box">
           <div class="row field-row">
-            <label for="exp-text">Wofür</label>
+            <label id="exp-text-label" for="exp-text">Wofür</label>
             <input id="exp-text" placeholder="z. B. Mittagessen" enterkeyhint="done" autocomplete="off" />
           </div>
           <div class="row field-row">
@@ -182,7 +186,7 @@
             <input id="exp-excluded" type="checkbox" class="check" />
           </label>
         </div>
-        <div class="group-foot">Bleibt in der Liste, zieht aber nichts vom Budget ab. Zum Beispiel, wenn dir jemand das Geld zurückgibt.</div>
+        <div class="group-foot">Bleibt in der Liste, ändert aber nichts am Budget. Zum Beispiel, wenn dir jemand das Geld zurückgibt.</div>
       </div>
 
       <div class="section">

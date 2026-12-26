@@ -47,9 +47,10 @@
 
 - **Monat auf einen Blick:** wie viel noch übrig ist, wie viel pro Tag noch drin ist, wofür das Geld weg ist. Was am Monatsende übrig ist, kommt in den nächsten Monat mit, Überziehung wird dort abgezogen. Öffnet immer im aktuellen Monat.
 - **Ausgabe eintragen:** Betrag, wofür, Kategorie aus der Schnellauswahl, Datum. Antippen zum Bearbeiten, Löschen lässt sich 5 Sekunden lang rückgängig machen. „Nicht mitzählen“ lässt eine Ausgabe in der Liste, zieht sie aber nicht vom Budget ab.
+- **Einnahme eintragen:** Bargeld von Oma, ein Verkauf, zurückbekommenes Geld. Oben auf „Einnahme“ umschalten, der Betrag kommt zum Budget des Monats dazu.
 - **Kassenbon scannen:** Foto machen, „Posten erkennen“ liest die Zeilen mit Preisen. Summe, Kartenzahlung und Steuerzeilen sortiert die App aus. Abhaken, korrigieren, dann einzeln oder als eine Ausgabe übernehmen.
 - **Verlauf:** alle Monate mit Rest oder Überziehung.
-- **Excel-Export:** alle Ausgaben plus eine Tabelle pro Monat mit Budget, Übertrag, Ausgaben und Rest, als `.xlsx`.
+- **Excel-Export:** alle Ausgaben und Einnahmen plus eine Tabelle pro Monat mit Budget, Übertrag, Einnahmen, Ausgaben und Rest, als `.xlsx`.
 - **Backup:** alles inklusive Belegfotos in einer Datei. Auf einem neuen Handy lädst du sie wieder.
 - **Budget ändern:** gilt ab dem aktuellen Monat, alte Monate rechnen mit ihrem alten Budget weiter.
 

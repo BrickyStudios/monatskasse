@@ -1,9 +1,9 @@
-import { parseEuroToCents, formatEuro, formatCents } from "./money.js";
+import { parseEuroToCents, formatEuro, formatCents, sumCents, incomeCents } from "./money.js";
 import { parseReceipt, parseReceiptItems, betterRead, readFits, guessStore } from "./parse.js";
 import { textIsSideways as isSideways } from "./orient.js";
 import { binarize } from "./binarize.js";
 
-const VERSION = "1.5.0";
+const VERSION = "1.6.0";
 const $ = (id) => document.getElementById(id);
 const Cap = window.Capacitor;
 const isNative = !!Cap?.isNativePlatform?.();
@@ -11,6 +11,7 @@ const P = Cap?.Plugins ?? {};
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const MONTHS = ["Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"];
 const DEFAULT_CATS = ["Essen", "Getränke", "Freizeit", "Kleidung", "Schule", "Geschenke"];
+const DEFAULT_INCOME_CATS = ["Geschenk", "Verkauf", "Zurückbekommen", "Job"];
 // Rot zuletzt: Rot bedeutet in der App schon "überzogen".
 const PALETTE = [[0,122,255],[52,199,89],[255,149,0],[175,82,222],[48,176,199],[88,86,214],[214,160,0],[255,45,85],[162,132,94],[255,59,48]];
 const GRAY = [142,142,147];       // "Sonstiges"
@@ -38,7 +39,7 @@ function haptic(kind = "light") {
 const LS_SET = "monatskasse.settings";
 const LS_EXP = "monatskasse.expenses";
 let settings = { allowanceCents: 22500, name: "", allowanceHist: {} };
-let expenses = []; // {id, cents, text, cat, date "YYYY-MM-DD", receiptId|null, createdAt, excluded}
+let expenses = []; // {id, cents, text, cat, date "YYYY-MM-DD", receiptId|null, createdAt, excluded, income}
 let viewMonth = currentMonth();
 let firstRun = false; // nothing saved yet: the overview asks for the monthly budget instead of assuming 225 €
 let view = "overview";
@@ -65,6 +66,7 @@ function sanitizeExpense(e) {
     receiptId: typeof e.receiptId === "string" && e.receiptId ? e.receiptId : null,
     createdAt: Number(e.createdAt) || 0,
     excluded: e.excluded === true,
+    income: e.income === true,
   };
 }
 function loadState() {
@@ -139,18 +141,20 @@ function daysInMonth(k) { const [y, m] = k.split("-").map(Number); return new Da
 const byNewest = (a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.createdAt - a.createdAt);
 const monthExpenses = (k) => expenses.filter((e) => expMonth(e) === k).sort(byNewest);
 // "Nicht mitzählen": bleibt in der Liste, zieht aber nichts vom Budget ab.
-const counts = (e) => !e.excluded;
-const sumCents = (list) => list.reduce((s, e) => s + (e.excluded ? 0 : e.cents), 0);
+const counts = (e) => !e.excluded && !e.income;
 
 /** Budget, das in Monat k galt — Änderungen wirken erst ab ihrem Monat. */
 function allowanceFor(k) {
   const keys = Object.keys(settings.allowanceHist).filter((m) => m <= k).sort();
   return keys.length ? settings.allowanceHist[keys.at(-1)] : settings.allowanceCents;
 }
-/** Übertrag in Monat k: Rest (+) oder Überziehung (−) aller Monate davor, ab dem ersten Monat mit einer Ausgabe. */
+/** Übertrag in Monat k: Rest (+) oder Überziehung (−) aller Monate davor, ab dem ersten Monat mit einem Eintrag. */
 function carryInto(k) {
   let carry = 0;
-  for (let m = monthBounds().min; m < k; m = shiftMonth(m, 1)) carry += allowanceFor(m) - sumCents(expenses.filter((e) => expMonth(e) === m));
+  for (let m = monthBounds().min; m < k; m = shiftMonth(m, 1)) {
+    const list = expenses.filter((e) => expMonth(e) === m);
+    carry += allowanceFor(m) + incomeCents(list) - sumCents(list);
+  }
   return carry;
 }
 function setAllowance(cents) {
@@ -353,7 +357,8 @@ function renderOverview(dir = 0) {
   const allowance = allowanceFor(viewMonth);
   const spent = sumCents(list);
   const carry = carryInto(viewMonth);
-  const budget = allowance + carry;
+  const income = incomeCents(list);
+  const budget = allowance + carry + income;
   const left = budget - spent;
   const isCur = viewMonth === cur, isPast = viewMonth < cur;
 
@@ -381,8 +386,11 @@ function renderOverview(dir = 0) {
   $("meter").setAttribute("aria-valuenow", String(Math.round(share * 100)));
 
   const spentEl = $("spent");
-  const carryText = carry ? ` (${carry > 0 ? "+" : "−"}${formatEuro(Math.abs(carry))} aus ${monthName(shiftMonth(viewMonth, -1))})` : "";
-  spentEl.replaceChildren(el("b", null, formatEuro(spent)), document.createTextNode(` von ${formatEuro(budget)} ausgegeben${carryText}`));
+  const extra = [
+    income && `+${formatEuro(income)} Einnahmen`,
+    carry && `${carry > 0 ? "+" : "−"}${formatEuro(Math.abs(carry))} aus ${monthName(shiftMonth(viewMonth, -1))}`,
+  ].filter(Boolean).join(", ");
+  spentEl.replaceChildren(el("b", null, formatEuro(spent)), document.createTextNode(` von ${formatEuro(budget)} ausgegeben${extra && ` (${extra})`}`));
 
   // Tempo-Hinweis: wie viel pro Tag noch drin ist
   const pace = $("pace");
@@ -432,6 +440,12 @@ function renderCategories(list) {
   }
 }
 
+/** Tagessumme: Ausgaben wie bisher ohne Vorzeichen, mit Einnahmen am selben Tag der Saldo mit Vorzeichen. */
+function daySum(group) {
+  const income = incomeCents(group), net = income - sumCents(group);
+  return income ? `${net < 0 ? "−" : "+"}${formatEuro(Math.abs(net))}` : formatEuro(-net);
+}
+
 function renderDays(list, { isCur, isPast, left }) {
   const days = $("days");
   days.replaceChildren();
@@ -439,13 +453,15 @@ function renderDays(list, { isCur, isPast, left }) {
     const d = list[i].date, group = [];
     while (i < list.length && list[i].date === d) group.push(list[i++]);
     const head = el("div", "day-head");
-    head.append(el("span", null, dayLabel(d)), el("span", null, formatEuro(sumCents(group))));
+    head.append(el("span", null, dayLabel(d)), el("span", null, daySum(group)));
     const box = el("div", "group-box"), ul = el("ul", "list");
     for (const e of group) ul.append(expenseRow(e));
     box.append(ul);
     days.append(head, box);
   }
-  $("count-meta").textContent = list.length ? `${list.length} ${list.length === 1 ? "Ausgabe" : "Ausgaben"}` : "";
+  const mixed = list.some((e) => e.income), one = list.length === 1;
+  $("list-title").textContent = mixed ? "Einträge" : "Ausgaben";
+  $("count-meta").textContent = list.length ? `${list.length} ${mixed ? (one ? "Eintrag" : "Einträge") : one ? "Ausgabe" : "Ausgaben"}` : "";
   $("empty").classList.toggle("hidden", list.length > 0);
   const welcome = firstRun && isCur && !list.length;
   $("welcome").classList.toggle("hidden", !welcome);
@@ -460,7 +476,7 @@ function renderDays(list, { isCur, isPast, left }) {
 }
 
 function expenseRow(e) {
-  const li = el("li", "row press" + (e.excluded ? " excluded" : ""));
+  const li = el("li", "row press" + (e.excluded ? " excluded" : "") + (e.income ? " income" : ""));
   li.tabIndex = 0;
   li.setAttribute("role", "button");
   let lead;
@@ -474,10 +490,10 @@ function expenseRow(e) {
     if (e.cat) { const c = catColor(e.cat); lead.style.background = rgba(c, 0.16); lead.style.color = rgba(c); }
   }
   const main = el("div", "row-main");
-  main.append(el("div", "row-title", e.text || e.cat || "Ausgabe"));
+  main.append(el("div", "row-title", e.text || e.cat || (e.income ? "Einnahme" : "Ausgabe")));
   const sub = [e.text && e.cat, e.excluded && "Zählt nicht mit"].filter(Boolean).join(" · ");
   if (sub) main.append(el("div", "row-sub", sub));
-  li.append(lead, main, el("div", "row-amount", formatEuro(e.cents)));
+  li.append(lead, main, el("div", "row-amount", (e.income ? "+" : "") + formatEuro(e.cents)));
   li.addEventListener("click", () => openExpense(e));
   li.addEventListener("keydown", (ev) => { if (ev.key === "Enter") openExpense(e); });
   return li;
@@ -487,12 +503,12 @@ function expenseRow(e) {
 function renderHistory() {
   const cur = currentMonth();
   const byMonth = new Map([[cur, 0]]);
-  for (const e of expenses) byMonth.set(expMonth(e), (byMonth.get(expMonth(e)) || 0) + (e.excluded ? 0 : e.cents));
+  for (const e of expenses) byMonth.set(expMonth(e), (byMonth.get(expMonth(e)) || 0) + sumCents([e]));
   const keys = [...byMonth.keys()].sort().reverse();
   const ul = $("months");
   ul.replaceChildren();
   for (const k of keys) {
-    const spent = byMonth.get(k), budget = allowanceFor(k) + carryInto(k), left = budget - spent;
+    const spent = byMonth.get(k), budget = allowanceFor(k) + carryInto(k) + incomeCents(monthExpenses(k)), left = budget - spent;
     const li = el("li", "row press");
     li.style.setProperty("--inset", "16px");
     li.tabIndex = 0;
@@ -567,7 +583,7 @@ let photo = { data: null, changed: false };
 
 function openExpense(exp = null) {
   editing = exp;
-  $("sheet-title").textContent = exp ? "Ausgabe bearbeiten" : "Neue Ausgabe";
+  $(exp?.income ? "kind-in" : "kind-out").checked = true;
   $("exp-amount").value = exp ? formatCents(exp.cents) : "";
   $("exp-text").value = exp?.text ?? "";
   $("exp-cat").value = exp?.cat ?? "";
@@ -579,12 +595,21 @@ function openExpense(exp = null) {
   photo = { data: null, changed: false };
   renderPhoto();
   if (exp?.receiptId) loadPhoto(exp.receiptId).then((d) => { if (editing === exp && !photo.changed) { photo.data = d; renderPhoto(); } });
-  buildChips(); sizeAmount(); validate();
+  applyKind(); sizeAmount(); validate();
   sheetExpense.open();
   pushLayer("expense", () => closeExpense(0));
   syncLock();
   $("sheet-expense").querySelector(".sheet-body").scrollTop = 0;
   if (!exp) $("exp-amount").focus({ preventScroll: true }); // Tastatur direkt da — im Tipp-Handler, sonst blockt Android
+}
+const isIncome = () => $("kind-in").checked;
+function applyKind() {
+  const word = isIncome() ? "Einnahme" : "Ausgabe";
+  $("sheet-title").textContent = editing ? `${word} bearbeiten` : `Neue ${word}`;
+  $("exp-text-label").textContent = isIncome() ? "Woher" : "Wofür";
+  $("exp-text").placeholder = isIncome() ? "z. B. Geld von Oma" : "z. B. Mittagessen";
+  $("delete-expense").textContent = `${word} löschen`;
+  renderPhoto(); buildChips();
 }
 function closeExpense(v = 0) {
   dropLayer("expense");
@@ -608,15 +633,15 @@ function renderPhoto() {
   $("receipt").classList.toggle("hidden", !has);
   $("photo-label").textContent = has ? "Anderes Foto wählen" : "Beleg fotografieren";
   if (has) $("receipt-img").src = photo.data;
-  $("ocr-btn").classList.toggle("hidden", !!editing); // OCR legt neue Ausgaben an — nur beim Neuanlegen
+  $("ocr-btn").classList.toggle("hidden", !!editing || isIncome()); // OCR legt neue Ausgaben an — nur beim Neuanlegen
 }
 
 function buildChips() {
   const count = new Map();
-  for (const e of expenses) if (e.cat) count.set(e.cat, (count.get(e.cat) || 0) + 1);
+  for (const e of expenses) if (e.cat && !!e.income === isIncome()) count.set(e.cat, (count.get(e.cat) || 0) + 1);
   const used = [...count].sort((a, b) => b[1] - a[1]).map(([c]) => c);
   const seen = new Set(), cats = [];
-  for (const c of [...used, ...DEFAULT_CATS]) { const k = c.toLowerCase(); if (!seen.has(k)) { seen.add(k); cats.push(c); } }
+  for (const c of [...used, ...(isIncome() ? DEFAULT_INCOME_CATS : DEFAULT_CATS)]) { const k = c.toLowerCase(); if (!seen.has(k)) { seen.add(k); cats.push(c); } }
   const box = $("cat-chips");
   box.replaceChildren();
   for (const c of cats.slice(0, 10)) {
@@ -724,6 +749,7 @@ async function saveExpense() {
     cat: $("exp-cat").value.trim().slice(0, 30),
     date: validDate($("exp-date").value),
     excluded: $("exp-excluded").checked,
+    income: isIncome(),
   };
   const old = editing?.receiptId ?? null;
   let receiptId = old;
@@ -760,7 +786,7 @@ function deleteEditing() {
   expenses.splice(idx, 1);
   saveExpenses(); render(); haptic("warning");
   // Vergeben statt nachfragen: sofort weg, aber 5 s rückgängig machbar
-  toast("Ausgabe gelöscht", {
+  toast(exp.income ? "Einnahme gelöscht" : "Ausgabe gelöscht", {
     action: "Rückgängig",
     onAction: () => { expenses.splice(Math.min(idx, expenses.length), 0, exp); saveExpenses(); render(); haptic("light"); },
     onExpire: () => gcReceipt(exp.receiptId),
@@ -977,21 +1003,22 @@ async function exportExcel() {
   const sorted = [...expenses].sort((a, b) => byNewest(b, a));
   const rows = sorted.map((e) => ({
     Monat: monthLabel(expMonth(e)), Datum: excelDate(e.date), "Wofür": e.text, Kategorie: e.cat,
-    "Betrag (€)": e.cents / 100, Beleg: e.receiptId ? "ja" : "", "Zählt nicht": e.excluded ? "ja" : "",
+    "Betrag (€)": e.income ? null : e.cents / 100, "Einnahme (€)": e.income ? e.cents / 100 : null, Beleg: e.receiptId ? "ja" : "", "Zählt nicht": e.excluded ? "ja" : "",
   }));
   const ws = XLSX.utils.json_to_sheet(rows, { cellDates: true, dateNF: "dd.mm.yyyy" });
-  ws["!cols"] = [{ wch: 16 }, { wch: 12 }, { wch: 30 }, { wch: 16 }, { wch: 12 }, { wch: 7 }, { wch: 11 }];
+  ws["!cols"] = [{ wch: 16 }, { wch: 12 }, { wch: 30 }, { wch: 16 }, { wch: 12 }, { wch: 13 }, { wch: 7 }, { wch: 11 }];
   formatColumn(ws, 1, "dd.mm.yyyy");
-  formatColumn(ws, 4, EURO_FMT);
+  for (const c of [4, 5]) formatColumn(ws, c, EURO_FMT);
 
   const months = [...new Set(sorted.map(expMonth))];
   const summary = months.map((m) => {
-    const spent = sumCents(expenses.filter((e) => expMonth(e) === m)), budget = allowanceFor(m), carry = carryInto(m);
-    return { Monat: monthLabel(m), "Budget (€)": budget / 100, "Übertrag (€)": carry / 100, "Ausgegeben (€)": spent / 100, "Übrig (€)": (budget + carry - spent) / 100 };
+    const list = expenses.filter((e) => expMonth(e) === m);
+    const spent = sumCents(list), income = incomeCents(list), budget = allowanceFor(m), carry = carryInto(m);
+    return { Monat: monthLabel(m), "Budget (€)": budget / 100, "Übertrag (€)": carry / 100, "Einnahmen (€)": income / 100, "Ausgegeben (€)": spent / 100, "Übrig (€)": (budget + carry + income - spent) / 100 };
   });
   const ws2 = XLSX.utils.json_to_sheet(summary);
-  ws2["!cols"] = [{ wch: 16 }, { wch: 12 }, { wch: 12 }, { wch: 15 }, { wch: 12 }];
-  for (const c of [1, 2, 3, 4]) formatColumn(ws2, c, EURO_FMT);
+  ws2["!cols"] = [{ wch: 16 }, { wch: 12 }, { wch: 12 }, { wch: 14 }, { wch: 15 }, { wch: 12 }];
+  for (const c of [1, 2, 3, 4, 5]) formatColumn(ws2, c, EURO_FMT);
 
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "Ausgaben");
@@ -1022,7 +1049,7 @@ async function restoreBackup(file) {
   const receipts = Object.entries(data.receipts && typeof data.receipts === "object" ? data.receipts : {})
     .filter(([k, v]) => typeof k === "string" && typeof v === "string" && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v));
   const when = typeof data.exportedAt === "string" ? new Date(data.exportedAt).toLocaleDateString("de-DE") : "unbekannt";
-  if (!confirm(`Backup vom ${when} mit ${list.length} Ausgaben laden?\n\nDas ersetzt alle Ausgaben auf diesem Handy.`)) return;
+  if (!confirm(`Backup vom ${when} mit ${list.length} Einträgen laden?\n\nDas ersetzt alle Einträge auf diesem Handy.`)) return;
   try {
     const keep = new Set(receipts.map(([k]) => k));
     for (const [k, v] of receipts) await idbPut(k, v); // erst schreiben, dann umschalten: bei Abbruch bleibt alles beim Alten
@@ -1033,17 +1060,17 @@ async function restoreBackup(file) {
     await sweepReceipts();
     viewMonth = currentMonth();
     render(); haptic("success");
-    toast(`Backup geladen: ${list.length} Ausgaben`);
+    toast(`Backup geladen: ${list.length} Einträge`);
   } catch (err) { console.error(err); toast("Laden fehlgeschlagen, deine bisherigen Daten sind unverändert"); }
 }
 
 async function wipeAll() {
-  if (!confirm("Wirklich alle Ausgaben und Belegfotos auf diesem Handy löschen?\n\nDas lässt sich nicht rückgängig machen.")) return;
+  if (!confirm("Wirklich alle Einträge und Belegfotos auf diesem Handy löschen?\n\nDas lässt sich nicht rückgängig machen.")) return;
   expenses = []; saveExpenses();
   await idbClear().catch(() => {});
   thumbCache.clear();
   render(); haptic("warning");
-  toast("Alle Ausgaben gelöscht");
+  toast("Alle Einträge gelöscht");
 }
 
 // ---------- Verdrahtung ----------
@@ -1058,6 +1085,7 @@ function wire() {
   // Ausgabe-Sheet
   $("sheet-expense").querySelector("[data-cancel]").onclick = () => closeExpense(0);
   $("save-expense").onclick = saveExpense;
+  for (const id of ["kind-out", "kind-in"]) $(id).addEventListener("change", applyKind);
   $("exp-amount").addEventListener("input", (e) => {
     const cleaned = e.target.value.replace(/[^\d.,]/g, "");
     if (cleaned !== e.target.value) e.target.value = cleaned;

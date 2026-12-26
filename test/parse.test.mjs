@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseReceiptItems, parseReceipt, betterRead, readFits, guessStore } from "../www/parse.js";
-import { parseEuroToCents, formatCents, formatEuro } from "../www/money.js";
+import { parseEuroToCents, formatCents, formatEuro, sumCents, incomeCents } from "../www/money.js";
 
 test("money: deutsches Format -> Cent", () => {
   assert.equal(parseEuroToCents("12,50"), 1250);
@@ -227,4 +227,10 @@ test("guessStore: erste Wortzeile ohne Preis", () => {
 test("parser: leer / Müll -> keine Posten", () => {
   assert.deepEqual(parseReceiptItems(""), []);
   assert.deepEqual(parseReceiptItems("nur text ohne preise\nnoch eine zeile"), []);
+});
+
+test("money: Einnahmen zählen getrennt, „Nicht mitzählen“ gar nicht", () => {
+  const list = [{ cents: 700 }, { cents: 2000, income: true }, { cents: 250000, excluded: true }, { cents: 500, income: true, excluded: true }];
+  assert.equal(sumCents(list), 700);
+  assert.equal(incomeCents(list), 2000);
 });

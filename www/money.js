@@ -28,3 +28,7 @@ export function formatCents(cents) {
 export function formatEuro(cents) {
   return formatCents(cents) + " €";
 }
+
+// Einträge: Ausgaben ziehen ab, Einnahmen ({income: true}) kommen dazu, "Nicht mitzählen" ({excluded: true}) ändert nichts.
+export const sumCents = (list) => list.reduce((s, e) => s + (e.excluded || e.income ? 0 : e.cents), 0);
+export const incomeCents = (list) => list.reduce((s, e) => s + (e.income && !e.excluded ? e.cents : 0), 0);

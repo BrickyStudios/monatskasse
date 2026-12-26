@@ -199,7 +199,8 @@ html.locked, html.locked body { overflow: hidden; } /* Hintergrund scrollt nicht
 .row-amount { font-size: 1.0625rem; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .row-chev { color: var(--label-3); width: 8px; flex: none; }
 .row.excluded .row-amount { color: var(--label-2); text-decoration: line-through; }
-.check-row .check { margin-left: auto; flex: none; padding: 0; } /* sonst greift .field-row input (flex: 1) */
+.row.income:not(.excluded) .row-amount { color: var(--accent); }
+.check-row .check { margin-left: auto; flex: none; padding: 0; border: 2px solid var(--label-3); } /* sonst greift .field-row input (flex: 1, border: 0) */
 
 .avatar {
   flex: none; width: 36px; height: 36px; border-radius: 18px;
@@ -321,6 +322,14 @@ html.locked, html.locked body { overflow: hidden; } /* Hintergrund scrollt nicht
 }
 .sheet .group-box { box-shadow: none; }
 .sheet .section { margin-top: 16px; }
+
+/* Umschalter Ausgabe / Einnahme */
+.segmented { display: flex; padding: 2px; border-radius: var(--r-control); background: var(--fill); }
+.segmented label { flex: 1; position: relative; }
+.segmented input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; }
+.segmented span { display: grid; place-items: center; min-height: 44px; border-radius: 6px; font-size: 0.9375rem; font-weight: 500; color: var(--label-2); }
+.segmented input:checked + span { background: var(--accent); color: var(--on-accent); }
+.segmented input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Großes Betragsfeld */
 .amount {
